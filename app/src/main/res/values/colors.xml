@@ -1,0 +1,8 @@
+<resources>
+    <color name="soul_obsidian">#FF09090D</color>
+    <color name="soul_crimson">#FFE50914</color>
+    <color name="soul_crimson_glow">#FFFF2A36</color>
+    <color name="soul_surface">#FF121218</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

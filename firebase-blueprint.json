@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "MembershipPackage": {
+      "title": "Membership Package",
+      "description": "Free Fire membership package available in Soul Top Up Store with LKR pricing.",
+      "type": "object",
+      "properties": {
+        "nameEn": { "type": "string", "description": "English package name." },
+        "nameSi": { "type": "string", "description": "Sinhala package name." },
+        "priceLkr": { "type": "integer", "description": "Package price in Sri Lankan Rupees (LKR)." },
+        "descriptionEn": { "type": "string", "description": "Short English description." },
+        "descriptionSi": { "type": "string", "description": "Short Sinhala description." },
+        "badgeEn": { "type": "string", "description": "Optional English highlight badge." },
+        "badgeSi": { "type": "string", "description": "Optional Sinhala highlight badge." },
+        "sortOrder": { "type": "integer", "description": "Display ordering index." },
+        "active": { "type": "boolean", "description": "Whether package is available for purchase." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["nameEn", "nameSi", "priceLkr", "sortOrder", "active", "updatedAt"]
+    },
+    "StoreConfig": {
+      "title": "Store Payment Config",
+      "description": "Store WhatsApp number, eZ Cash account, bank transfer details, and payment instructions.",
+      "type": "object",
+      "properties": {
+        "whatsappNumber": { "type": "string", "description": "Store WhatsApp phone number in international format." },
+        "ezCashNumber": { "type": "string", "description": "Store eZ Cash mobile wallet number." },
+        "ezCashName": { "type": "string", "description": "eZ Cash account holder name." },
+        "bankName": { "type": "string", "description": "Bank name for transfers." },
+        "bankBranch": { "type": "string", "description": "Bank branch name." },
+        "bankAccountNumber": { "type": "string", "description": "Bank account number." },
+        "bankAccountHolder": { "type": "string", "description": "Bank account holder name." },
+        "instructionsEn": { "type": "string", "description": "Payment instructions in English." },
+        "instructionsSi": { "type": "string", "description": "Payment instructions in Sinhala." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["whatsappNumber", "ezCashNumber", "ezCashName", "bankName", "bankAccountNumber", "bankAccountHolder", "updatedAt"]
+    },
+    "Order": {
+      "title": "Top-Up Order",
+      "description": "Customer Free Fire membership top-up order requiring manual admin payment verification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the customer who placed the order." },
+        "customerEmail": { "type": "string", "description": "Customer Google account email." },
+        "orderRef": { "type": "string", "description": "Human-readable order and payment reference code." },
+        "playerUid": { "type": "string", "description": "Free Fire Player UID." },
+        "playerName": { "type": "string", "description": "Free Fire in-game player name." },
+        "whatsappNumber": { "type": "string", "description": "Customer WhatsApp contact number." },
+        "packageId": { "type": "string", "description": "Selected membership package document ID." },
+        "packageNameEn": { "type": "string", "description": "Snapshot of selected package English name." },
+        "packageNameSi": { "type": "string", "description": "Snapshot of selected package Sinhala name." },
+        "amountLkr": { "type": "integer", "description": "Total payment amount in LKR." },
+        "paymentMethod": { "type": "string", "enum": ["EZ_CASH", "BANK_TRANSFER"], "description": "Selected payment method." },
+        "paymentRef": { "type": "string", "description": "Customer-supplied payment reference or slip ID." },
+        "hasReceipt": { "type": "boolean", "description": "Whether a compressed payment receipt was uploaded." },
+        "status": { "type": "string", "enum": ["PENDING_VERIFICATION", "PROCESSING", "APPROVED", "COMPLETED", "REJECTED"], "description": "Order fulfillment status." },
+        "paymentVerified": { "type": "boolean", "description": "Whether an admin manually verified the payment." },
+        "adminNote": { "type": "string", "description": "Optional admin verification or rejection note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of order creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last status update." }
+      },
+      "required": ["userId", "orderRef", "playerUid", "playerName", "whatsappNumber", "packageId", "packageNameEn", "packageNameSi", "amountLkr", "paymentMethod", "hasReceipt", "status", "paymentVerified", "createdAt", "updatedAt"]
+    },
+    "OrderReceipt": {
+      "title": "Order Payment Receipt",
+      "description": "Compressed receipt image stored separately from orders for lightweight list queries.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "orderId": { "type": "string", "description": "Associated order document ID." },
+        "imageBase64": { "type": "string", "description": "Base64-encoded compressed JPEG/PNG receipt thumbnail." },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"], "description": "MIME type of the receipt image." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of upload." }
+      },
+      "required": ["userId", "orderId", "imageBase64", "mimeType", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "Admin Roster Entry",
+      "description": "Trusted administrator account record.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Administrator Google account email." },
+        "role": { "type": "string", "enum": ["ADMIN"], "description": "Administrator role." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of admin creation." }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/packages/{packageId}": {
+      "schema": { "$ref": "#/entities/MembershipPackage" },
+      "description": "Free Fire membership packages with admin-managed LKR prices."
+    },
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/StoreConfig" },
+      "description": "Store payment account details and WhatsApp contact configuration."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer top-up orders; owner reads own, admin reads/verifies all."
+    },
+    "/order_receipts/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderReceipt" },
+      "description": "Split collection storing payment receipt images with strict owner/admin access."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted admin UID allowlist."
+    }
+  }
+}

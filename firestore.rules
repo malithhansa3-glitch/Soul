@@ -1,0 +1,220 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Zero-cost token check safe inside allow list blocks (strictly checks email_verified)
+    function isBootstrappedAdminToken() {
+      return isSignedIn() &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true &&
+             'email' in request.auth.token &&
+             request.auth.token.email == 'malithhansa3@gmail.com';
+    }
+
+    // Full admin check for single-document operations (bootstrapped admin OR admins/{uid} doc)
+    function isAdmin() {
+      return isBootstrappedAdminToken() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidServerTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidPackage(data) {
+      return data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 60 &&
+             data.nameSi is string && data.nameSi.size() >= 1 && data.nameSi.size() <= 80 &&
+             data.priceLkr is int && data.priceLkr >= 1 && data.priceLkr <= 1000000 &&
+             (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 200)) &&
+             (!('descriptionSi' in data) || (data.descriptionSi is string && data.descriptionSi.size() <= 250)) &&
+             (!('badgeEn' in data) || (data.badgeEn is string && data.badgeEn.size() <= 30)) &&
+             (!('badgeSi' in data) || (data.badgeSi is string && data.badgeSi.size() <= 40)) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+             data.active is bool &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidStoreConfig(data) {
+      return data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 20 &&
+             data.ezCashNumber is string && data.ezCashNumber.size() >= 6 && data.ezCashNumber.size() <= 20 &&
+             data.ezCashName is string && data.ezCashName.size() >= 1 && data.ezCashName.size() <= 80 &&
+             data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 80 &&
+             (!('bankBranch' in data) || (data.bankBranch is string && data.bankBranch.size() <= 80)) &&
+             data.bankAccountNumber is string && data.bankAccountNumber.size() >= 4 && data.bankAccountNumber.size() <= 40 &&
+             data.bankAccountHolder is string && data.bankAccountHolder.size() >= 1 && data.bankAccountHolder.size() <= 80 &&
+             (!('instructionsEn' in data) || (data.instructionsEn is string && data.instructionsEn.size() <= 600)) &&
+             (!('instructionsSi' in data) || (data.instructionsSi is string && data.instructionsSi.size() <= 800)) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 120)) &&
+             data.orderRef is string && data.orderRef.size() >= 4 && data.orderRef.size() <= 30 &&
+             data.playerUid is string && data.playerUid.size() >= 5 && data.playerUid.size() <= 20 &&
+             data.playerName is string && data.playerName.size() >= 2 && data.playerName.size() <= 50 &&
+             data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 20 &&
+             data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 40 &&
+             data.packageNameEn is string && data.packageNameEn.size() >= 1 && data.packageNameEn.size() <= 60 &&
+             data.packageNameSi is string && data.packageNameSi.size() >= 1 && data.packageNameSi.size() <= 80 &&
+             data.amountLkr is int && data.amountLkr >= 1 && data.amountLkr <= 1000000 &&
+             data.paymentMethod in ['EZ_CASH', 'BANK_TRANSFER'] &&
+             (!('paymentRef' in data) || (data.paymentRef is string && data.paymentRef.size() <= 60)) &&
+             data.hasReceipt is bool &&
+             data.status in ['PENDING_VERIFICATION', 'PROCESSING', 'APPROVED', 'COMPLETED', 'REJECTED'] &&
+             data.paymentVerified is bool &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidOrderReceipt(data, orderId) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.orderId is string && data.orderId == orderId &&
+             data.imageBase64 is string && data.imageBase64.size() >= 10 && data.imageBase64.size() <= 350000 &&
+             data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+             isValidServerTimestamp(data.createdAt);
+    }
+
+    function isValidAdminUser(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.role == 'ADMIN' &&
+             isValidServerTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTIONS ---
+
+    // Membership packages: readable by authenticated customers, managed exclusively by Admin
+    match /packages/{packageId} {
+      allow get: if isSignedIn() && isValidId(packageId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidId(packageId) &&
+                       isValidPackage(incoming()) &&
+                       incoming().keys().hasAll(['nameEn', 'nameSi', 'priceLkr', 'sortOrder', 'active', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['nameEn', 'nameSi', 'priceLkr', 'descriptionEn', 'descriptionSi', 'badgeEn', 'badgeSi', 'sortOrder', 'active', 'updatedAt']) &&
+                       isAdmin();
+      allow update: if isSignedIn() &&
+                       isValidId(packageId) &&
+                       isValidPackage(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['nameEn', 'nameSi', 'priceLkr', 'descriptionEn', 'descriptionSi', 'badgeEn', 'badgeSi', 'sortOrder', 'active', 'updatedAt']) &&
+                       isAdmin();
+      allow delete: if isSignedIn() && isValidId(packageId) && isAdmin();
+    }
+
+    // Store payment config (eZ Cash, Bank details, Store WhatsApp)
+    match /config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       configId == 'store' &&
+                       isValidStoreConfig(incoming()) &&
+                       incoming().keys().hasAll(['whatsappNumber', 'ezCashNumber', 'ezCashName', 'bankName', 'bankAccountNumber', 'bankAccountHolder', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['whatsappNumber', 'ezCashNumber', 'ezCashName', 'bankName', 'bankBranch', 'bankAccountNumber', 'bankAccountHolder', 'instructionsEn', 'instructionsSi', 'updatedAt']) &&
+                       isAdmin();
+      allow update: if isSignedIn() &&
+                       configId == 'store' &&
+                       isValidStoreConfig(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['whatsappNumber', 'ezCashNumber', 'ezCashName', 'bankName', 'bankBranch', 'bankAccountNumber', 'bankAccountHolder', 'instructionsEn', 'instructionsSi', 'updatedAt']) &&
+                       isAdmin();
+      allow delete: if false;
+    }
+
+    // Customer Orders: NEVER auto-mark verified on create; strict owner/admin isolation
+    match /orders/{orderId} {
+      allow get: if isSignedIn() &&
+                    isValidId(orderId) &&
+                    (existing().userId == request.auth.uid || isAdmin());
+
+      // Zero-cost token check avoids get()/exists() in list rules; non-admins MUST filter by userId
+      allow list: if isSignedIn() &&
+                     (existing().userId == request.auth.uid || isBootstrappedAdminToken());
+
+      allow create: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidOrder(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING_VERIFICATION' &&
+                       incoming().paymentVerified == false &&
+                       incoming().keys().hasAll(['userId', 'orderRef', 'playerUid', 'playerName', 'whatsappNumber', 'packageId', 'packageNameEn', 'packageNameSi', 'amountLkr', 'paymentMethod', 'hasReceipt', 'status', 'paymentVerified', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'customerEmail', 'orderRef', 'playerUid', 'playerName', 'whatsappNumber', 'packageId', 'packageNameEn', 'packageNameSi', 'amountLkr', 'paymentMethod', 'paymentRef', 'hasReceipt', 'status', 'paymentVerified', 'adminNote', 'createdAt', 'updatedAt']) &&
+                       (!exists(/databases/$(database)/documents/packages/$(incoming().packageId)) ||
+                         incoming().amountLkr == get(/databases/$(database)/documents/packages/$(incoming().packageId)).data.priceLkr);
+
+      // Updates: Admins only! Customers cannot self-approve or alter verified orders
+      allow update: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidOrder(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().orderRef == existing().orderRef &&
+                       incoming().playerUid == existing().playerUid &&
+                       incoming().amountLkr == existing().amountLkr &&
+                       (isAdmin() &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentVerified', 'adminNote', 'updatedAt']));
+
+      // Orders are financial records; disallow client deletion
+      allow delete: if false;
+    }
+
+    // Split collection for payment receipts (owner + admin only)
+    match /order_receipts/{orderId} {
+      allow get: if isSignedIn() &&
+                    isValidId(orderId) &&
+                    (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+                     (existing().userId == request.auth.uid || isBootstrappedAdminToken());
+
+      allow create: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidOrderReceipt(incoming(), orderId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'orderId', 'imageBase64', 'mimeType', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'orderId', 'imageBase64', 'mimeType', 'createdAt']) &&
+                       exists(/databases/$(database)/documents/orders/$(orderId)) &&
+                       get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Admin roster (read own or by admin; created only by bootstrapped admin or console)
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isBootstrappedAdminToken();
+      allow create: if isBootstrappedAdminToken() &&
+                       isValidId(uid) &&
+                       isValidAdminUser(incoming()) &&
+                       incoming().keys().hasAll(['email', 'role', 'createdAt']) &&
+                       incoming().keys().hasOnly(['email', 'role', 'createdAt']);
+      allow update, delete: if false;
+    }
+  }
+}

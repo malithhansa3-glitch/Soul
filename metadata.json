@@ -1,0 +1,8 @@
+{
+  "name": " Soul Top Up Store",
+  "description": "Free Fire membership top-up store with LKR packages, eZ Cash \u0026 bank transfer receipt verification, WhatsApp order dispatch, Sinhala/English support, and admin panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
